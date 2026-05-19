@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   Card,
@@ -49,15 +49,19 @@ function MemberSection() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingName, setEditingName] = useState("");
   const [deletingMember, setDeletingMember] = useState<Member | null>(null);
-  const fetchMembers = useCallback(async () => {
+
+  async function fetchMembers() {
     const res = await fetch("/api/members");
     if (res.ok) setMembers(await res.json());
     setLoading(false);
-  }, []);
+  }
 
   useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
+    fetch("/api/members")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: Member[]) => setMembers(data))
+      .finally(() => setLoading(false));
+  }, []);
 
   async function handleAdd() {
     if (!editingName.trim()) return;
@@ -91,7 +95,7 @@ function MemberSection() {
   }
 
   return (
-    <Card>
+    <Card id="ai-config">
       <CardHeader>
         <div className="flex items-center justify-between">
           <div>

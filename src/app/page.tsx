@@ -1,218 +1,397 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { useStore } from "@/lib/store";
 import {
-  Upload,
-  List,
-  FileText,
-  TrendingDown,
-  TrendingUp,
   AlertCircle,
-  ArrowRight,
-  Sparkles,
-  Settings,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Upload,
 } from "lucide-react";
 
-export default function HomePage() {
-  const { transactions } = useStore();
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { AppSurface, ProgressBar } from "@/components/ledger/page-kit";
+import {
+  budgetLines,
+  financialAccounts,
+  formatCurrency,
+  reviewTasks,
+} from "@/lib/ledger/demo-data";
+import type { BudgetLine, LedgerDirection } from "@/lib/ledger/types";
 
-  const totalTx = transactions.length;
-  const totalExpense = transactions
-    .filter((t) => t.direction === "expense" && !t.excludeFromStats)
-    .reduce((s, t) => s + t.amount, 0);
-  const totalIncome = transactions
-    .filter((t) => t.direction === "income" && !t.excludeFromStats)
-    .reduce((s, t) => s + t.amount, 0);
-  const unmapped = transactions.filter(
-    (t) => !t.creditAccount || !t.debitAccount,
-  ).length;
+const currentYear = 2026;
+const availableYears = [2026, 2025, 2024];
+
+const yearlyBudgets: Record<number, BudgetLine[]> = {
+  2026: budgetLines,
+  2025: [
+    {
+      id: "2025-food",
+      direction: "expense",
+      name: "日常餐饮",
+      ownerScope: "家庭",
+      used: 35800,
+      total: 48000,
+      status: "ok",
+    },
+    {
+      id: "2025-travel",
+      direction: "expense",
+      name: "年度旅行",
+      ownerScope: "家庭",
+      used: 28600,
+      total: 36000,
+      status: "watch",
+    },
+    {
+      id: "2025-income",
+      direction: "income",
+      name: "收入目标",
+      ownerScope: "家庭",
+      used: 468000,
+      total: 500000,
+      status: "ok",
+    },
+  ],
+};
+
+const directionLabels: Record<LedgerDirection, string> = {
+  expense: "支出",
+  income: "收入",
+  transfer: "转账",
+  asset_change: "资产",
+  liability_change: "负债",
+};
+
+export default function BudgetHomePage() {
+  const [year, setYear] = useState(currentYear);
+  const [createdYears, setCreatedYears] = useState<
+    Record<number, BudgetLine[]>
+  >({});
+
+  const lines = useMemo(
+    () => createdYears[year] ?? yearlyBudgets[year] ?? [],
+    [createdYears, year],
+  );
+  const hasBudget = lines.length > 0;
+
+  const summary = useMemo(() => {
+    const expense = lines.filter((line) => line.direction === "expense");
+    const income = lines.filter((line) => line.direction === "income");
+    const expenseUsed = expense.reduce((sum, line) => sum + line.used, 0);
+    const expenseTotal = expense.reduce((sum, line) => sum + line.total, 0);
+    const incomeUsed = income.reduce((sum, line) => sum + line.used, 0);
+    const incomeTotal = income.reduce((sum, line) => sum + line.total, 0);
+    const watchCount = lines.filter((line) => line.status !== "ok").length;
+    return {
+      expenseUsed,
+      expenseTotal,
+      remaining: expenseTotal - expenseUsed,
+      incomeUsed,
+      incomeTotal,
+      watchCount,
+    };
+  }, [lines]);
+
+  const assets = financialAccounts
+    .filter((account) => account.balance > 0)
+    .reduce((sum, account) => sum + account.balance, 0);
+  const liabilities = Math.abs(
+    financialAccounts
+      .filter((account) => account.balance < 0)
+      .reduce((sum, account) => sum + account.balance, 0),
+  );
+
+  function createYearBudget() {
+    setCreatedYears((prev) => ({
+      ...prev,
+      [year]: [
+        {
+          id: `${year}-food`,
+          direction: "expense",
+          name: "日常餐饮",
+          ownerScope: "家庭",
+          used: 0,
+          total: 48000,
+          status: "ok",
+        },
+        {
+          id: `${year}-transport`,
+          direction: "expense",
+          name: "交通通勤",
+          ownerScope: "家庭",
+          used: 0,
+          total: 12000,
+          status: "ok",
+        },
+        {
+          id: `${year}-income`,
+          direction: "income",
+          name: "收入目标",
+          ownerScope: "家庭",
+          used: 0,
+          total: 500000,
+          status: "ok",
+        },
+      ],
+    }));
+  }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-6 py-10">
-      {/* Header */}
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-        <p className="text-sm text-muted-foreground">
-          账单解析 · 规则映射 · Beancount 导出
-        </p>
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          icon={FileText}
-          title="交易笔数"
-          value={totalTx.toString()}
-          suffix="笔"
-        />
-        <StatCard
-          icon={TrendingDown}
-          title="支出总额"
-          value={totalExpense.toFixed(2)}
-          prefix="¥"
-          className="text-emerald-600"
-        />
-        <StatCard
-          icon={TrendingUp}
-          title="收入总额"
-          value={totalIncome.toFixed(2)}
-          prefix="¥"
-          className="text-rose-600"
-        />
-        <StatCard
-          icon={AlertCircle}
-          title="待映射"
-          value={unmapped.toString()}
-          suffix="笔"
-          accent={unmapped > 0}
-          className={unmapped > 0 ? "text-amber-600" : ""}
-        />
-      </div>
-
-      {/* Quick Actions */}
-      <div className="space-y-3">
-        <h2 className="text-sm font-medium text-muted-foreground">快速操作</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <ActionCard
-            icon={Upload}
-            title="上传账单"
-            description="解析账单，AI 分类，审阅保存"
-            href="/upload"
-            primary
-          />
-          <ActionCard
-            icon={Settings}
-            title="规则管理"
-            description="统一规则：支付账户 + 消费分类"
-            href="/rules"
-          />
-          <ActionCard
-            icon={List}
-            title="账单记录"
-            description="查看历史，导出 Beancount"
-            href="/transactions"
-          />
-        </div>
-      </div>
-
-      {/* Empty state hint */}
-      {totalTx === 0 && (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <div className="mb-4 rounded-full bg-primary/10 p-3">
-              <Sparkles className="h-6 w-6 text-primary" />
+    <AppSurface>
+      <section className="border border-slate-950 bg-[#fffdf7] shadow-sm">
+        <div className="border-b border-slate-950 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 pb-3 text-xs uppercase tracking-[0.22em] text-slate-500">
+            <span>Open Ledger Household Budget</span>
+            <span>Annual Edition · {year}</span>
+          </div>
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-5">
+            <div>
+              <h1 className="font-serif text-5xl font-semibold leading-none text-slate-950 sm:text-7xl">
+                预算
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm text-slate-600">
+                {year} 年家庭预算。导入账单后，去重、分类与账户映射会自动修正这里的口径。
+              </p>
             </div>
-            <h3 className="text-base font-medium">开始使用</h3>
-            <p className="mt-1 text-sm text-muted-foreground text-center max-w-sm">
-              上传你的第一份账单文件，AI 将帮助你自动分类交易，生成 Beancount
-              格式的复式记账记录
-            </p>
-            <Button asChild className="mt-4">
-              <Link href="/upload">
-                <Upload className="mr-2 h-4 w-4" />
-                上传账单
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setYear((value) => value - 1)}
+                aria-label="上一年"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Select
+                value={String(year)}
+                onValueChange={(value) => setYear(Number(value))}
+              >
+                <SelectTrigger className="w-28 bg-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableYears.map((item) => (
+                    <SelectItem key={item} value={String(item)}>
+                      {item} 年
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={String(currentYear + 1)}>{currentYear + 1} 年</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setYear((value) => value + 1)}
+                aria-label="下一年"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+              <Button asChild>
+                <Link href="/import">
+                  <Upload className="mr-2 h-4 w-4" />
+                  导入
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {hasBudget ? (
+          <>
+            <div className="grid border-b border-slate-950 sm:grid-cols-4">
+              <Kpi
+                label="支出预算"
+                value={formatCurrency(summary.expenseTotal)}
+                detail={`已用 ${formatCurrency(summary.expenseUsed)}`}
+              />
+              <Kpi
+                label="预算剩余"
+                value={formatCurrency(summary.remaining)}
+                detail={summary.remaining >= 0 ? "仍在预算内" : "已超支"}
+                danger={summary.remaining < 0}
+              />
+              <Kpi
+                label="收入目标"
+                value={formatCurrency(summary.incomeTotal)}
+                detail={`已达成 ${
+                  summary.incomeTotal
+                    ? Math.round(
+                        (summary.incomeUsed / summary.incomeTotal) * 100,
+                      )
+                    : 0
+                }%`}
+              />
+              <Kpi
+                label="需关注"
+                value={`${summary.watchCount + reviewTasks.length} 项`}
+                detail="预算预警 + 待处理账单"
+                danger={summary.watchCount > 0}
+              />
+            </div>
+
+            <div className="p-5">
+              <ActionStrip
+                attentionCount={summary.watchCount + reviewTasks.length}
+                netWorth={assets - liabilities}
+              />
+              <BudgetTable lines={lines} />
+            </div>
+          </>
+        ) : (
+          <EmptyYear year={year} onCreate={createYearBudget} />
+        )}
+      </section>
+    </AppSurface>
+  );
+}
+
+function Kpi({
+  label,
+  value,
+  detail,
+  danger,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  danger?: boolean;
+}) {
+  return (
+    <div className="border-b border-slate-200 bg-[#fffdf7] p-4 sm:border-b-0 sm:border-r">
+      <div className="text-xs uppercase tracking-[0.18em] text-slate-500">
+        {label}
+      </div>
+      <div
+        className={
+          danger
+            ? "mt-2 font-serif text-3xl font-semibold tabular-nums text-amber-800"
+            : "mt-2 font-serif text-3xl font-semibold tabular-nums text-slate-950"
+        }
+      >
+        {value}
+      </div>
+      <div className="mt-1 text-xs text-slate-500">{detail}</div>
     </div>
   );
 }
 
-function StatCard({
-  icon: Icon,
-  title,
-  value,
-  prefix,
-  suffix,
-  accent,
-  className,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  value: string;
-  prefix?: string;
-  suffix?: string;
-  accent?: boolean;
-  className?: string;
-}) {
+function BudgetTable({ lines }: { lines: BudgetLine[] }) {
   return (
-    <Card className={accent ? "border-amber-200 dark:border-amber-900" : ""}>
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-sm font-normal text-muted-foreground">
-          {title}
-        </CardTitle>
-        <div className="rounded-md bg-muted p-1.5">
-          <Icon className={`h-4 w-4 ${className || "text-muted-foreground"}`} />
+    <div className="overflow-x-auto border-y border-slate-950 bg-[#fffdf7]">
+      <div className="min-w-[760px]">
+        <div className="grid grid-cols-[1fr_92px_130px_130px_88px] gap-3 border-b border-slate-950 px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+          <div>预算项</div>
+          <div>方向</div>
+          <div className="text-right">已用</div>
+          <div className="text-right">预算</div>
+          <div className="text-right">进度</div>
         </div>
-      </CardHeader>
-      <CardContent>
-        <p
-          className={`text-2xl font-semibold tabular-nums ${
-            accent ? "text-amber-600" : className || ""
-          }`}
-        >
-          {prefix}
-          {value}
-          {suffix && (
-            <span className="ml-1 text-sm font-normal text-muted-foreground">
-              {suffix}
-            </span>
-          )}
-        </p>
-      </CardContent>
-    </Card>
+        <div className="divide-y divide-slate-200">
+          {lines.map((line) => {
+            const percent = line.total
+              ? Math.round((line.used / line.total) * 100)
+              : 0;
+            const tone =
+              line.status === "over"
+                ? "rose"
+                : line.status === "watch"
+                  ? "amber"
+                  : "emerald";
+            return (
+              <div
+                key={line.id}
+                className="grid grid-cols-[1fr_92px_130px_130px_88px] items-center gap-3 px-3 py-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-semibold text-slate-950">
+                    {line.name}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {line.ownerScope}
+                  </div>
+                </div>
+                <div className="text-muted-foreground">
+                  {directionLabels[line.direction]}
+                </div>
+                <div className="text-right font-medium tabular-nums">
+                  {formatCurrency(line.used)}
+                </div>
+                <div className="text-right tabular-nums text-muted-foreground">
+                  {formatCurrency(line.total)}
+                </div>
+                <div>
+                  <div className="mb-1 text-right text-xs tabular-nums">
+                    {percent}%
+                  </div>
+                  <ProgressBar value={percent} tone={tone} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
   );
 }
 
-function ActionCard({
-  icon: Icon,
-  title,
-  description,
-  href,
-  primary,
+function ActionStrip({
+  attentionCount,
+  netWorth,
 }: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description: string;
-  href: string;
-  primary?: boolean;
+  attentionCount: number;
+  netWorth: number;
 }) {
   return (
-    <Link href={href} className="group">
-      <Card
-        className={`h-full transition-all duration-200 hover:shadow-md ${
-          primary
-            ? "border-primary/30 bg-primary/5 hover:border-primary/50"
-            : "hover:border-muted-foreground/30"
-        }`}
-      >
-        <CardContent className="flex flex-col h-full pt-5">
-          <div
-            className={`mb-3 w-fit rounded-lg p-2 ${
-              primary ? "bg-primary/10" : "bg-muted"
-            }`}
-          >
-            <Icon
-              className={`h-5 w-5 ${
-                primary ? "text-primary" : "text-muted-foreground"
-              }`}
-            />
-          </div>
-          <h3 className="font-medium">{title}</h3>
-          <p className="mt-1 text-sm text-muted-foreground flex-1">
-            {description}
-          </p>
-          <div className="mt-4 flex items-center text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
-            前往
-            <ArrowRight className="ml-1 h-3.5 w-3.5" />
-          </div>
-        </CardContent>
-      </Card>
-    </Link>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-y border-slate-300 px-1 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="h-4 w-4 text-amber-700" />
+          <span className="font-medium">{attentionCount} 项待处理</span>
+          <span className="text-muted-foreground">会影响预算准确性</span>
+        </div>
+        <div className="hidden h-4 w-px bg-border sm:block" />
+        <div className="text-muted-foreground">
+          净资产{" "}
+          <span className="font-medium text-slate-900">
+            {formatCurrency(netWorth)}
+          </span>
+        </div>
+      </div>
+      <Button variant="outline" size="sm" asChild>
+        <Link href="/import">去处理</Link>
+      </Button>
+    </div>
+  );
+}
+
+function EmptyYear({ year, onCreate }: { year: number; onCreate: () => void }) {
+  return (
+    <div className="flex min-h-[420px] items-center justify-center p-8">
+      <div className="max-w-md text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-slate-100">
+          <Plus className="h-6 w-6 text-slate-700" />
+        </div>
+        <h2 className="mt-4 text-xl font-semibold">{year} 年还没有预算</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          可以从上一年复制预算，也可以创建一套新的年度预算。创建后再按月份导入账单追踪执行情况。
+        </p>
+        <div className="mt-5 flex justify-center gap-2">
+          <Button onClick={onCreate}>
+            <Plus className="mr-2 h-4 w-4" />
+            创建年度预算
+          </Button>
+          <Button variant="outline">从上一年复制</Button>
+        </div>
+      </div>
+    </div>
   );
 }
